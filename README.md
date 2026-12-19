@@ -1,24 +1,24 @@
-# Vortex Queue Companion 1.1.7 · Windows
+# Vortex Queue Companion
+
 [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
 
-Vortex Queue Companion (formerly Nexus Clicker) is an independent Windows helper for Nexus Mods collections in Vortex. It automates the manual download clicks in Vortex and your browser. It does not install mods on its own or unlock Premium features.
+An unofficial Windows helper that automates the manual download clicks for Nexus Mods collections in Vortex. Formerly Nexus Clicker. It does not unlock Premium features or install mods on its own.
 
-## Start here
-1. Extract the entire ZIP into a **new folder**. Open `VortexQueueCompanion.exe` and choose your language. No Python or build tools are required.
-2. Select your browser. Sign in to Nexus Mods in that same browser profile. If upgrading, remove or disable the previous Clicker extension before adding this one.
-3. **Chrome / Edge / Yandex:** open the browser’s extensions page, enable Developer mode, select **Load unpacked**, then choose the `extension` folder next to the EXE. **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `extension/manifest.json`. Firefox removes the temporary add-on when you restart it.
-4. Open the extension and allow Nexus Mods site access. Confirm the checkbox in Clicker only after the extension is enabled and access is granted. The checkbox does not grant access itself.
-5. Open **official Vortex** and run the accessibility check in Clicker. Use the launcher/restart option if that check asks you to. For this release, keep **Vortex’s interface in English**; the Clicker desktop can use any of the three languages, and the extension popup follows your browser language.
-6. Start with **one file** from a free-tier collection. Confirm that it appears in Vortex Downloads before leaving a collection running.
+**[Download 1.1.7 for Windows x64](https://github.com/Igor-Kos/NexusClickerAutomation/releases/download/v1.1.7/VortexQueueCompanion-1.1.7-Windows-x64.zip)** · [Release notes](https://github.com/Igor-Kos/NexusClickerAutomation/releases/tag/v1.1.7)
+
+> **Use at your own risk.** Automated site interaction may violate the [Nexus Mods Terms of Service](https://help.nexusmods.com/article/18-terms-of-service) and could put your account at risk. Nexus Mods does not endorse this project.
+
+## Quick start
+
+1. Extract the Windows ZIP into a new folder. Open **START HERE.html** for the three-language guide, then run `VortexQueueCompanion.exe`.
+2. Load the bundled browser extension, allow access to Nexus Mods, and sign in using that same browser profile. Disable the old extension first if you’re upgrading.
+3. Open stock Vortex with its interface set to **English**, then run the accessibility check in the companion.
+4. Test **one file** and confirm it appears in Vortex Downloads before starting a full collection.
+
+The EXE is unsigned. The extension is loaded manually, and Firefox requires it to be reloaded after a browser restart. No patched Vortex, Windhawk, or build tools are required.
 
 ## If a download stalls
-- A loaded file page with no download button for 10 seconds may refresh **the same tab once** before any automated click. It does not auto-refresh a known countdown, or retry a click already sent.
-- Sign in and check Vortex Downloads first. If the file didn’t start, choose **Retry this tab once** in the extension for a browser request already attempted, or **Retry Vortex prompt** in Clicker if the prompt is still open and nothing started. Don’t use both for the same attempt.
-- **Confirmed starts** counts starts reported by Vortex while Clicker monitors it, not completed files. **Last mod downloaded** is shown only when Vortex reports a named completion. Hide the journal when you don’t need it.
 
-## Important
-This is an unofficial tool, not affiliated with or endorsed by Nexus Mods. The desktop executable is unsigned and the browser extension is loaded manually, not through a store. Vortex can still bring its own window forward. The package doesn’t change your Windows default download handler or include Vortex.
+A loaded mod page with no download button can refresh the same tab once after 10 seconds, but only before a click is reserved. Before manually retrying, check the download list in Vortex.
 
-Use at your own risk: automation can stall or repeat requests and may violate the [Nexus Mods terms](https://help.nexusmods.com/article/18-terms-of-service). The software comes without warranty; see [LICENSE](LICENSE).
-
-Browser help: [Chrome local extensions](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world) · [Firefox temporary add-ons](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/).
+Released under the [MIT License](LICENSE).
