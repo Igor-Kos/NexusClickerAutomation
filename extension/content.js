@@ -11,6 +11,9 @@
 
   let clicked = false;
   let claiming = false;
+  let refreshing = false;
+  let refreshAsked = false;
+  let noButtonSince = null;
   const roots = new Set();
   const originalTitle = document.title;
 
@@ -19,10 +22,11 @@
   // Only touch the title when the status changes: the title is part of the
   // observed page, so rewriting it every time would trigger the observer again
   // in an endless loop.
-  function report(status) {
+  function report(key, fallback) {
+    const status = ext.i18n?.getMessage(key) || fallback;
     if (status === lastStatus) return;
     lastStatus = status;
-    document.title = `${originalTitle} [Nexus Clicker: ${status}]`;
+    document.title = `${originalTitle} [Vortex Queue Companion: ${status}]`;
   }
 
   function visible(element) {
@@ -58,8 +62,33 @@
     }
   }
 
+  // Wait for ten uninterrupted seconds without a download control. A known
+  // countdown, an ambiguous set of buttons, or a sign-in form isn't a stall.
+  function watchForStall(candidates) {
+    if (window !== window.top || refreshAsked || clicked || claiming) return;
+    if (candidates.length || document.readyState !== "complete" ||
+        document.querySelector('input[type="password"], form[action*="/login" i], form[action*="/signin" i]')) {
+      noButtonSince = null;
+      return;
+    }
+    const now = performance.now();
+    if (noButtonSince === null) noButtonSince = now;
+    if (now - noButtonSince < 10000) return;
+    refreshAsked = true;
+    refreshing = true;
+    ext.runtime.sendMessage({ type: "refresh-stalled-page" }).then((response) => {
+      if (response?.result === "refreshed") {
+        // This document is going away; don't claim a click before it unloads.
+        observer.disconnect();
+        clearInterval(poll);
+        return;
+      }
+      refreshing = false;
+    }).catch(() => { refreshing = false; });
+  }
+
   async function check() {
-    if (clicked || claiming) return;
+    if (clicked || claiming || refreshing) return;
     const selector = 'button, a, [role="button"], input[type="button"], input[type="submit"], [onclick], [tabindex], [class*="btn" i]';
     const candidates = [];
     for (const root of roots) {
@@ -67,9 +96,13 @@
         if (visible(element) && label(element)) candidates.push(element);
       }
     }
+    watchForStall(candidates);
+    if (refreshing) return;
     const ready = candidates.filter((element) => !waiting(element));
     if (ready.length !== 1) {
-      if (candidates.length) report(ready.length ? `multiple (${ready.length})` : "wait more");
+      if (!candidates.length) report("noButton", "no download button - sign in if prompted");
+      if (ready.length) report("multiple", "multiple download buttons");
+      else if (candidates.length) report("wait", "wait more");
       return;
     }
 
@@ -80,7 +113,7 @@
     } catch (error) {
       claiming = false;
       console.error("Could not claim click:", error);
-      report("claim failed");
+      report("claimFailed", "claim failed");
       return;
     }
     claiming = false;
@@ -88,24 +121,33 @@
       clicked = true;
       observer.disconnect();
       clearInterval(poll);
-      report("already claimed in this tab");
+      report("sameTab", "already claimed in this tab");
       return;
     }
     if (response?.result !== "claimed") {
       clicked = true;
       observer.disconnect();
       clearInterval(poll);
-      report("duplicate file; closing tab");
-      ext.runtime.sendMessage({ type: "close-duplicate" }).catch(console.error);
+      if (response?.result === "duplicate-page") report("duplicate", "duplicate - no click");
+      else report("unverified", "not verified - check manually");
       return;
     }
 
     clicked = true;
     observer.disconnect();
     clearInterval(poll);
-    report("clicking");
-    ready[0].click();
-    ext.runtime.sendMessage({ type: "slow-download-clicked" }).catch(console.error);
+    const target = ready[0];
+    if (!target.isConnected || !visible(target) || waiting(target) || !label(target)) {
+      report("pageChanged", "page changed - check manually");
+      return;
+    }
+    report("sent", "browser click sent - check Vortex");
+    try {
+      target.click();
+    } catch (error) {
+      console.error("Download click outcome unknown:", error);
+      report("unknown", "outcome unknown - check Vortex before trying again");
+    }
   }
 
   const observer = new MutationObserver((mutations) => {

@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Nexus Clicker",
-  "version": "1.0.0",
-  "description": "Clicks Slow download on Nexus Mods mod pages opened by Vortex, then closes the tab.",
+  "name": "Vortex Queue Companion",
+  "version": "1.1.7",
+  "default_locale": "en",
+  "description": "__MSG_description__",
   "permissions": [
     "tabs",
     "scripting",
@@ -39,5 +40,9 @@
         ]
       }
     }
+  },
+  "action": {
+    "default_title": "__MSG_popupTitle__",
+    "default_popup": "setup.html"
   }
 }

@@ -1,0 +1,80 @@
+{
+  "description": {
+    "message": "Clicks Slow download for Nexus Mods collections opened through Vortex."
+  },
+  "popupTitle": {
+    "message": "Vortex Queue Companion setup"
+  },
+  "accessTitle": {
+    "message": "Allow Nexus Mods access"
+  },
+  "accessInfo": {
+    "message": "Required: enable the extension and allow site access. Without both, it cannot click Slow download."
+  },
+  "allow": {
+    "message": "Allow site access"
+  },
+  "done": {
+    "message": "Nexus Mods access is enabled."
+  },
+  "retryTitle": {
+    "message": "Retry a stalled request"
+  },
+  "retryInfo": {
+    "message": "Sign in and check Vortex Downloads before retrying. This checkbox does not grant site access."
+  },
+  "confirm": {
+    "message": "I checked: this file is not downloading."
+  },
+  "retryTab": {
+    "message": "Retry this tab once"
+  },
+  "accessError": {
+    "message": "Could not check site access."
+  },
+  "retryArmed": {
+    "message": "One retry armed for this tab."
+  },
+  "notAttempted": {
+    "message": "No previous click for this tab."
+  },
+  "notModPage": {
+    "message": "Open the Nexus Mods download tab first."
+  },
+  "retryManual": {
+    "message": "Check Vortex before trying manually."
+  },
+  "retryError": {
+    "message": "Could not arm the retry."
+  },
+  "noButton": {
+    "message": "No download button; sign in if prompted"
+  },
+  "multiple": {
+    "message": "Multiple download buttons"
+  },
+  "wait": {
+    "message": "Waiting for countdown"
+  },
+  "claimFailed": {
+    "message": "Could not reserve the click"
+  },
+  "sameTab": {
+    "message": "Already handled in this tab"
+  },
+  "duplicate": {
+    "message": "Duplicate page; no click"
+  },
+  "unverified": {
+    "message": "Not verified; check manually"
+  },
+  "pageChanged": {
+    "message": "Page changed; check manually"
+  },
+  "sent": {
+    "message": "Browser click sent; check Vortex"
+  },
+  "unknown": {
+    "message": "Outcome unknown; check Vortex before retrying"
+  }
+}

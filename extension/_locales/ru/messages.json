@@ -1,0 +1,80 @@
+{
+  "description": {
+    "message": "Нажимает Slow download для коллекций Nexus Mods, открытых через Vortex."
+  },
+  "popupTitle": {
+    "message": "Настройка Vortex Queue Companion"
+  },
+  "accessTitle": {
+    "message": "Разрешите доступ к Nexus Mods"
+  },
+  "accessInfo": {
+    "message": "Включите расширение и разрешите доступ к сайту. Без этого расширение не сможет нажать Slow download."
+  },
+  "allow": {
+    "message": "Разрешить доступ"
+  },
+  "done": {
+    "message": "Доступ к Nexus Mods разрешён."
+  },
+  "retryTitle": {
+    "message": "Повтор зависшего запроса"
+  },
+  "retryInfo": {
+    "message": "Перед повтором войдите в аккаунт и проверьте загрузки в Vortex. Этот флажок не даёт доступ к сайту."
+  },
+  "confirm": {
+    "message": "Я проверил: этот файл не скачивается."
+  },
+  "retryTab": {
+    "message": "Повторить в этой вкладке"
+  },
+  "accessError": {
+    "message": "Не удалось проверить доступ к сайту."
+  },
+  "retryArmed": {
+    "message": "Разрешён один повтор в этой вкладке."
+  },
+  "notAttempted": {
+    "message": "В этой вкладке ещё не было нажатия."
+  },
+  "notModPage": {
+    "message": "Сначала откройте вкладку загрузки Nexus Mods."
+  },
+  "retryManual": {
+    "message": "Проверьте Vortex перед ручным повтором."
+  },
+  "retryError": {
+    "message": "Не удалось разрешить повтор."
+  },
+  "noButton": {
+    "message": "Нет кнопки загрузки; войдите в аккаунт, если нужно"
+  },
+  "multiple": {
+    "message": "Найдено несколько кнопок загрузки"
+  },
+  "wait": {
+    "message": "Ожидание окончания отсчёта"
+  },
+  "claimFailed": {
+    "message": "Не удалось зарезервировать нажатие"
+  },
+  "sameTab": {
+    "message": "Эта вкладка уже обработана"
+  },
+  "duplicate": {
+    "message": "Повтор страницы; нажатия не было"
+  },
+  "unverified": {
+    "message": "Проверка не пройдена; проверьте вручную"
+  },
+  "pageChanged": {
+    "message": "Страница изменилась; проверьте вручную"
+  },
+  "sent": {
+    "message": "Нажатие отправлено; проверьте Vortex"
+  },
+  "unknown": {
+    "message": "Результат неизвестен; проверьте Vortex перед повтором"
+  }
+}

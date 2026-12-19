@@ -18,13 +18,18 @@ from pathlib import Path, PureWindowsPath
 from tkinter import messagebox, ttk
 
 import vortex
+from setup_checks import VERSION, vortex_readiness
+from localization_zh import TEXT_ZH
+from download_tracker import VortexLogTail
+from prompt_check import scan_vortex
 from runner import DownloadRunner, RunnerConfig
 
 
-APP_NAME = "Nexus Clicker"
+APP_NAME = "Vortex Queue Companion"
 APP_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "NexusClickerDesktop"
 CONFIG_PATH = APP_DIR / "settings.json"
 LOG_PATH = APP_DIR / "desktop.log"
+VORTEX_LOG_PATH = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Vortex" / "vortex.log"
 TEXT = {
     "en": {
         "language_title": "Choose your language / Выберите язык",
@@ -32,9 +37,9 @@ TEXT = {
         "english": "English",
         "russian": "Русский",
         "continue": "Continue",
-        "welcome_title": "Welcome to Nexus Clicker",
+        "welcome_title": "Welcome to Vortex Queue Companion",
         "welcome_body": (
-            "While Vortex downloads a collection, Nexus Clicker clicks "
+            "While Vortex downloads a collection, Vortex Queue Companion clicks "
             "\"Download manually\" in Vortex and \"Slow download\" on Nexus Mods for you.\n\n"
             "Setup takes three steps: choose your browser, add the extension, connect Vortex."
         ),
@@ -50,37 +55,49 @@ TEXT = {
         "vortex_checking": "Checking Vortex…",
         "vortex_check_error": "Couldn't check Vortex:",
         "vortex_apply_patch": "Restart Vortex",
-        "vortex_patch_confirm": "Vortex will close normally and reopen in a mode that lets Nexus Clicker see its buttons. Nothing is force-closed. Finish what you're doing in Vortex first. Continue?",
+        "vortex_patch_confirm": "Vortex will close normally and reopen in a mode that lets Vortex Queue Companion see its buttons. Nothing is force-closed. Finish what you're doing in Vortex first. Continue?",
         "vortex_patch_running": "Opening Vortex. This can take up to a minute…",
         "vortex_patch_success": "Vortex is ready.",
         "vortex_patch_error": "Couldn't restart Vortex:",
         "browser_title": "Choose your browser",
-        "browser_prompt": "Pick your default browser. That's where Vortex opens mod pages.",
+        "browser_prompt": "Choose the browser Vortex uses to open mod pages. Sign in to Nexus Mods in that same browser profile before continuing. Signing in to Vortex alone is not enough.",
         "no_browser": "No supported browser found. Install Firefox, Chrome, Edge or Yandex Browser, then click Scan again.",
         "scan_browsers": "Scan again",
         "extension_title": "Add the extension",
-        "extension_intro": "The Nexus Clicker extension clicks \"Slow download\" on mod pages. Add it to your browser:",
+        "extension_intro": "The Vortex Queue Companion extension clicks \"Slow download\" on mod pages. Add it to your browser:",
         "extension_path_label": "Extension location:",
         "chrome_step1": "1. Your browser opens its extensions page. If it doesn't, click Open extensions page below.",
         "chrome_step2": "2. Turn on Developer mode.",
         "chrome_step3": "3. Click Load unpacked and select the folder shown below.",
-        "chrome_step4": "4. Make sure Nexus Clicker is switched on. Keep this folder next to NexusClicker.exe.",
+        "chrome_step4": "4. Make sure Vortex Queue Companion is switched on. Keep this folder next to VortexQueueCompanion.exe.",
         "firefox_step1": "1. Firefox opens its add-on debugging page. If it doesn't, click Open extensions page below.",
         "firefox_step2": "2. Click Load Temporary Add-on…",
-        "firefox_step3": "3. Select the manifest.json file shown below. If Firefox then opens a Nexus Clicker tab, click Allow there.",
+        "firefox_step3": "3. Select the manifest.json file shown below. If Firefox then opens a Vortex Queue Companion tab, click Allow there.",
         "firefox_step4": "4. Firefox removes this add-on when it restarts, so repeat these steps after every Firefox restart.",
         "copy_location": "Copy location",
         "open_extensions": "Open extensions page",
         "open_folder": "Open folder",
-        "extension_confirm": "I added the extension and it's switched on",
-        "extension_update": "The extension was updated. Remove the old Nexus Clicker from your browser first, then add it again as shown below.",
+        "extension_manual": "I checked: Vortex Queue Companion is enabled and has Nexus Mods access",
+        "extension_manual_ok": "Confirmed by you, not automatically detected.",
+        "extension_manual_hint": "Check Vortex Queue Companion in the browser you selected. Then tick the box to continue.",
+        "prompt_dry_run": "Check open prompt (no clicks)",
+        "prompt_no-vortex": "No Vortex window found.",
+        "prompt_no-match": "No supported prompt found. Other prompts must be handled in Vortex.",
+        "prompt_ambiguous": "Multiple prompts match. Review them in Vortex.",
+        "prompt_rating": "Candidate: dismiss collection feedback without rating. Nothing clicked.",
+        "prompt_tip": "Candidate: close the one-time instructions tip. Nothing clicked.",
+        "prompt_unavailable": "Could not read the open prompt. Nothing clicked.",
+        "retry_prompt": "Retry Vortex prompt…",
+        "retry_confirm": "Check Downloads in Vortex first. Only retry if this file did not start downloading. Retry the current prompt once?",
+        "retry_missing": "That prompt is no longer waiting. No action was taken.",
+        "extension_update": "The extension was updated. Remove the old Vortex Queue Companion from your browser first, then add it again as shown below.",
         "extension_policy": "Browsers don't let apps add extensions by themselves, so this one step is manual.",
         "vortex_title": "Connect Vortex",
-        "vortex_intro": "Nexus Clicker needs Vortex running in a mode where it can see Vortex's buttons. The check below tells you what to do.",
+        "vortex_intro": "Vortex Queue Companion needs Vortex running in a mode where it can see Vortex's buttons. The check below tells you what to do.",
         "vortex_check_accessibility": "Check again",
         "start_automation": "Start",
         "back": "Back",
-        "main_title": "Nexus Clicker",
+        "main_title": "Vortex Queue Companion",
         "view_menu": "View",
         "dark_mode": "Dark mode",
         "status": "Status",
@@ -106,15 +123,15 @@ TEXT = {
         "paused": "Paused",
         "stopped": "Stopped",
         "restart_wait": "Restarting…",
-        "restart_timeout": "The previous run hasn't stopped yet. If this doesn't clear up, close and reopen Nexus Clicker.",
+        "restart_timeout": "The previous run hasn't stopped yet. If this doesn't clear up, close and reopen Vortex Queue Companion.",
         "recheck_ok": "Everything looks ready.",
         "recheck_browser_missing": "Your browser can't be found anymore. Please go through setup again.",
         "recheck_extension_missing": "The extension files are missing. Please go through setup again.",
-        "extension_location_error": "Couldn't create the extension folder next to NexusClicker.exe. Move the app to a folder you can save files in (for example C:\\NexusClicker) and try again:",
+        "extension_location_error": "Couldn't create the extension folder next to VortexQueueCompanion.exe. Move the app to a folder you can save files in (for example C:\\NexusClicker) and try again:",
         "setup_required": "Tick the box to confirm you added the extension.",
         "current_waiting": "Waiting for the next mod in Vortex",
         "runner_error": "Error:",
-        "close_confirm": "Stop Nexus Clicker and exit?",
+        "close_confirm": "Stop Vortex Queue Companion and exit?",
         "save_error": "Couldn't save settings:",
         "required_setup": "Setup isn't finished. Please go through the setup steps.",
     },
@@ -124,9 +141,9 @@ TEXT = {
         "english": "English",
         "russian": "Русский",
         "continue": "Продолжить",
-        "welcome_title": "Добро пожаловать в Nexus Clicker",
+        "welcome_title": "Добро пожаловать в Vortex Queue Companion",
         "welcome_body": (
-            "Пока Vortex скачивает коллекцию, Nexus Clicker сам нажимает "
+            "Пока Vortex скачивает коллекцию, Vortex Queue Companion сам нажимает "
             "«Download manually» в Vortex и «Slow download» на сайте Nexus Mods.\n\n"
             "Настройка займёт три шага: выбрать браузер, добавить расширение и подключить Vortex."
         ),
@@ -142,37 +159,49 @@ TEXT = {
         "vortex_checking": "Проверяем Vortex…",
         "vortex_check_error": "Не удалось проверить Vortex:",
         "vortex_apply_patch": "Перезапустить Vortex",
-        "vortex_patch_confirm": "Vortex закроется обычным образом и откроется снова в режиме, в котором Nexus Clicker видит его кнопки. Принудительно ничего не закрывается. Сначала завершите свои действия в Vortex. Продолжить?",
+        "vortex_patch_confirm": "Vortex закроется обычным образом и откроется снова в режиме, в котором Vortex Queue Companion видит его кнопки. Принудительно ничего не закрывается. Сначала завершите свои действия в Vortex. Продолжить?",
         "vortex_patch_running": "Открываем Vortex. Это может занять до минуты…",
         "vortex_patch_success": "Vortex готов к работе.",
         "vortex_patch_error": "Не удалось перезапустить Vortex:",
         "browser_title": "Выберите браузер",
-        "browser_prompt": "Выберите браузер по умолчанию: именно в нём Vortex открывает страницы модов.",
+        "browser_prompt": "Выберите браузер, в котором Vortex открывает страницы модов. Войдите в Nexus Mods в том же профиле браузера, прежде чем продолжить. Входа в Vortex недостаточно.",
         "no_browser": "Подходящий браузер не найден. Установите Firefox, Chrome, Edge или Яндекс Браузер и нажмите «Найти снова».",
         "scan_browsers": "Найти снова",
         "extension_title": "Добавьте расширение",
-        "extension_intro": "Расширение Nexus Clicker нажимает «Slow download» на страницах модов. Добавьте его в браузер:",
+        "extension_intro": "Расширение Vortex Queue Companion нажимает «Slow download» на страницах модов. Добавьте его в браузер:",
         "extension_path_label": "Где лежит расширение:",
         "chrome_step1": "1. Браузер сам откроет страницу расширений. Если этого не произошло, нажмите «Открыть страницу расширений» ниже.",
         "chrome_step2": "2. Включите «Режим разработчика».",
         "chrome_step3": "3. Нажмите «Загрузить распакованное расширение» и выберите папку, указанную ниже.",
-        "chrome_step4": "4. Проверьте, что Nexus Clicker включён. Папка должна оставаться рядом с NexusClicker.exe.",
+        "chrome_step4": "4. Проверьте, что Vortex Queue Companion включён. Папка должна оставаться рядом с VortexQueueCompanion.exe.",
         "firefox_step1": "1. Firefox сам откроет страницу отладки дополнений. Если этого не произошло, нажмите «Открыть страницу расширений» ниже.",
         "firefox_step2": "2. Нажмите «Загрузить временное дополнение…»",
-        "firefox_step3": "3. Выберите файл manifest.json, указанный ниже. Если Firefox откроет вкладку Nexus Clicker, нажмите в ней «Allow / Разрешить».",
+        "firefox_step3": "3. Выберите файл manifest.json, указанный ниже. Если Firefox откроет вкладку Vortex Queue Companion, нажмите в ней «Allow / Разрешить».",
         "firefox_step4": "4. Firefox удаляет такое дополнение при перезапуске, поэтому после каждого перезапуска Firefox повторяйте эти шаги.",
         "copy_location": "Скопировать путь",
         "open_extensions": "Открыть страницу расширений",
         "open_folder": "Открыть папку",
-        "extension_confirm": "Я добавил(а) расширение, и оно включено",
-        "extension_update": "Расширение обновилось. Сначала удалите старый Nexus Clicker из браузера, затем добавьте его заново, как показано ниже.",
+        "extension_manual": "Vortex Queue Companion включён и имеет доступ к Nexus Mods",
+        "extension_manual_ok": "Подтверждено вами, а не автоматически.",
+        "extension_manual_hint": "Проверьте расширение в выбранном браузере и поставьте галочку.",
+        "prompt_dry_run": "Проверить окно Vortex (без нажатий)",
+        "prompt_no-vortex": "Окно Vortex не найдено.",
+        "prompt_no-match": "Поддерживаемое окно не найдено. Ответьте на запрос в Vortex.",
+        "prompt_ambiguous": "Найдено несколько окон. Проверьте их в Vortex.",
+        "prompt_rating": "Можно закрыть запрос оценки коллекции, не оставляя оценку. Ничего не нажато.",
+        "prompt_tip": "Можно закрыть подсказку об инструкциях. Ничего не нажато.",
+        "prompt_unavailable": "Не удалось прочитать окно. Ничего не нажато.",
+        "retry_prompt": "Повторить запрос Vortex…",
+        "retry_confirm": "Сначала проверьте загрузки в Vortex. Если файл не загружается, повторить текущий запрос один раз?",
+        "retry_missing": "Окно уже изменилось. Ничего не нажато.",
+        "extension_update": "Расширение обновилось. Сначала удалите старый Vortex Queue Companion из браузера, затем добавьте его заново, как показано ниже.",
         "extension_policy": "Браузеры не разрешают программам добавлять расширения самостоятельно, поэтому этот шаг нужно сделать вручную.",
         "vortex_title": "Подключите Vortex",
-        "vortex_intro": "Nexus Clicker нужен Vortex, запущенный в режиме, в котором видны его кнопки. Проверка ниже подскажет, что делать.",
+        "vortex_intro": "Vortex Queue Companion нужен Vortex, запущенный в режиме, в котором видны его кнопки. Проверка ниже подскажет, что делать.",
         "vortex_check_accessibility": "Проверить снова",
         "start_automation": "Запустить",
         "back": "Назад",
-        "main_title": "Nexus Clicker",
+        "main_title": "Vortex Queue Companion",
         "view_menu": "Вид",
         "dark_mode": "Тёмная тема",
         "status": "Состояние",
@@ -198,19 +227,41 @@ TEXT = {
         "paused": "На паузе",
         "stopped": "Остановлено",
         "restart_wait": "Перезапуск…",
-        "restart_timeout": "Предыдущий запуск ещё не остановился. Если это не пройдёт, закройте и снова откройте Nexus Clicker.",
+        "restart_timeout": "Предыдущий запуск ещё не остановился. Если это не пройдёт, закройте и снова откройте Vortex Queue Companion.",
         "recheck_ok": "Всё готово.",
         "recheck_browser_missing": "Выбранный браузер больше не найден. Пройдите настройку заново.",
         "recheck_extension_missing": "Файлы расширения пропали. Пройдите настройку заново.",
-        "extension_location_error": "Не удалось создать папку расширения рядом с NexusClicker.exe. Переместите программу в папку, где можно сохранять файлы (например, C:\\NexusClicker), и попробуйте снова:",
+        "extension_location_error": "Не удалось создать папку расширения рядом с VortexQueueCompanion.exe. Переместите программу в папку, где можно сохранять файлы (например, C:\\NexusClicker), и попробуйте снова:",
         "setup_required": "Поставьте галочку, что расширение добавлено.",
         "current_waiting": "Ждём следующий мод в Vortex",
         "runner_error": "Ошибка:",
-        "close_confirm": "Остановить Nexus Clicker и выйти?",
+        "close_confirm": "Остановить Vortex Queue Companion и выйти?",
         "save_error": "Не удалось сохранить настройки:",
         "required_setup": "Настройка не завершена. Пройдите шаги настройки.",
     },
 }
+
+
+TEXT["zh"] = TEXT_ZH
+TEXT["en"].update({
+    "view_menu": "Settings", "language_menu": "Language",
+    "chinese": "简体中文",
+    "extension_manual": "Confirm: extension enabled and Nexus Mods access allowed",
+    "extension_manual_hint": "Required for website clicks: enable the extension and allow Nexus Mods site access. Without both, the extension cannot click Slow download. Tick below once checked.",
+})
+TEXT["ru"].update({
+    "view_menu": "Настройки", "language_menu": "Язык",
+    "chinese": "简体中文",
+    "extension_manual": "Подтверждаю: расширение включено и имеет доступ к Nexus Mods",
+    "extension_manual_hint": "Для нажатий на сайте включите расширение и разрешите доступ к Nexus Mods. Без обоих условий кнопка Slow download не будет нажиматься автоматически.",
+})
+
+
+
+
+TEXT["en"].update({'confirmed_starts': 'Confirmed starts', 'last_mod_downloaded': 'Last mod downloaded', 'vortex_source': 'Reported by Vortex in this session', 'vortex_source_missing': 'Vortex log unavailable. No download starts can be confirmed.', 'vortex_name_pending': 'Waiting for Vortex to report the name…', 'journal_show': 'Show journal', 'journal_hide': 'Hide journal', 'risk_notice': 'Independent tool. Use at your own risk: automation can stall or repeat requests and may violate Nexus Mods’ terms. Test one file before leaving a collection unattended.'})
+TEXT["ru"].update({'confirmed_starts': 'Подтверждённые запуски', 'last_mod_downloaded': 'Последний загруженный мод', 'vortex_source': 'По данным Vortex за текущий сеанс', 'vortex_source_missing': 'Журнал Vortex недоступен. Подтвердить начало загрузок нельзя.', 'vortex_name_pending': 'Ожидаем название файла от Vortex…', 'journal_show': 'Показать журнал', 'journal_hide': 'Скрыть журнал', 'risk_notice': 'Независимая программа. Используйте на свой риск: автоматизация может зависать, повторять запросы и нарушать правила Nexus Mods. Сначала проверьте один файл.'})
+TEXT["zh"].update({'confirmed_starts': '已确认开始的下载', 'last_mod_downloaded': '最近下载的模组', 'vortex_source': '本次会话中由 Vortex 报告', 'vortex_source_missing': '无法读取 Vortex 日志，不能确认下载是否已开始。', 'vortex_name_pending': '等待 Vortex 报告模组名称…', 'journal_show': '显示日志', 'journal_hide': '隐藏日志', 'risk_notice': '本工具并非官方产品，使用风险自负。自动化可能卡住、重复发起请求，也可能违反 Nexus Mods 的条款。请先测试一个文件。'})
 
 
 @dataclass(frozen=True)
@@ -368,9 +419,9 @@ def extension_fingerprint(directory: Path | None = None, browser_key: str = "chr
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Bundled browser extension is missing: {source}")
     fingerprint = hashlib.sha256()
-    for path in sorted(source.iterdir()):
+    for path in sorted(source.rglob("*")):
         if path.is_file() and path.name != ".bundled-version":
-            fingerprint.update(path.name.encode("utf-8"))
+            fingerprint.update(path.relative_to(source).as_posix().encode("utf-8"))
             fingerprint.update(path.read_bytes())
     return fingerprint.hexdigest()
 
@@ -413,9 +464,13 @@ def install_extension_files(browser_key: str) -> tuple[Path, bool]:
         or marker.read_text(encoding="utf-8").strip() != digest
         or not installed_matches
     )
+    if installed_matches:
+        return destination, False
     if changed:
+        # Never delete an existing extension folder. A packaged ZIP already
+        # contains matching files; for a bare EXE, unpack to an unused folder.
         if destination.exists():
-            shutil.rmtree(destination)
+            raise ValueError(f"{destination} contains a different extension. Extract the full ZIP to a fresh folder.")
         shutil.copytree(source, destination)
         marker.write_text(digest, encoding="utf-8")
     return destination, changed
@@ -424,19 +479,26 @@ def install_extension_files(browser_key: str) -> tuple[Path, bool]:
 class DesktopApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title(APP_NAME)
-        self.root.geometry("760x620")
-        self.root.minsize(680, 540)
+        self.root.title(f"{APP_NAME} {VERSION}")
+        self.root.geometry("760x660")
+        self.root.minsize(700, 620)
         APP_DIR.mkdir(parents=True, exist_ok=True)
         self.events: queue.Queue[tuple[str, str]] = queue.Queue()
         self.runner: DownloadRunner | None = None
+        self.download_tracker = None
+        self.next_download_poll = 0.0
+        self.journal_open = False
         self.worker: threading.Thread | None = None
         self.settings = self._load_settings()
-        self.language = tk.StringVar(value=self.settings.get("language", "en"))
+        language = self.settings.get("language", "en")
+        self.language = tk.StringVar(value=language if language in TEXT else "en")
         self.browser_choice = tk.StringVar(value=self.settings.get("browser", ""))
         self.dark_mode = tk.BooleanVar(value=bool(self.settings.get("dark_mode", False)))
         self.extension_confirmed = tk.BooleanVar(value=False)
+        self.extension_manual = tk.BooleanVar(value=False)
         self.extension_confirmed_browser: str | None = None
+        self.start_after_vortex_check = False
+        self.prompt_check_pending = False
         self.extension_continue_button: ttk.Button | None = None
         self.status = tk.StringVar()
         self.browsers: list[BrowserOption] = []
@@ -478,6 +540,7 @@ class DesktopApp:
             "browser": browser.key,
             "dark_mode": self.dark_mode.get(),
             "extension_confirmed": True,
+            "extension_confirmation_source": "manual",
             "extension_fingerprint": extension_fingerprint(
                 extension_directory(browser.key)
             ),
@@ -490,20 +553,55 @@ class DesktopApp:
     def _build_shell(self) -> None:
         self.container = ttk.Frame(self.root, padding=22)
         self.container.pack(fill="both", expand=True)
+        top = ttk.Frame(self.container)
+        top.pack(fill="x", pady=(0, 14))
+        ttk.Label(top, text=APP_NAME, style="Brand.TLabel").pack(side="left")
+        ttk.Label(top, text=f"v{VERSION}", style="Muted.TLabel").pack(side="right")
+        ttk.Separator(self.container).pack(fill="x", pady=(0, 16))
         self.content = ttk.Frame(self.container)
         self.content.pack(fill="both", expand=True)
 
     def _build_menu(self) -> None:
+        old_menu = getattr(self, "menu", None)
         self.menu = tk.Menu(self.root)
-        view_menu = tk.Menu(self.menu, tearoff=False)
-        view_menu.add_checkbutton(
-            label=self.t("dark_mode"),
-            variable=self.dark_mode,
-            command=self._toggle_dark_mode,
-        )
-        self.menu.add_cascade(label=self.t("view_menu"), menu=view_menu)
+        options = tk.Menu(self.menu, tearoff=False)
+        languages = tk.Menu(options, tearoff=False)
+        for key, label in (("en", "English"), ("ru", "Русский"), ("zh", "简体中文")):
+            languages.add_command(label=("✓ " if key == self.language.get() else "") + label,
+                                  command=lambda selected=key: self._switch_language(selected))
+        options.add_cascade(label=self.t("language_menu"), menu=languages)
+        options.add_checkbutton(label=self.t("dark_mode"), variable=self.dark_mode, command=self._toggle_dark_mode)
+        self.menu.add_cascade(label=self.t("view_menu"), menu=options)
         self.root.configure(menu=self.menu)
-        self.view_menu = view_menu
+        self.view_menu = options
+        if old_menu is not None:
+            old_menu.destroy()
+
+    def _save_preference(self, key: str, value) -> None:
+        updated = {**self.settings, key: value}
+        temporary = CONFIG_PATH.with_suffix(".tmp")
+        temporary.write_text(json.dumps(updated, indent=2), encoding="utf-8")
+        temporary.replace(CONFIG_PATH)
+        self.settings = updated
+
+    def _switch_language(self, key: str) -> None:
+        if key == self.language.get() or key not in TEXT:
+            return
+        try:
+            self._save_preference("language", key)
+        except OSError as exc:
+            messagebox.showerror(APP_NAME, f"{self.t('save_error')} {exc}", parent=self.root)
+            return
+        self.language.set(key)
+        if self.runner:
+            self.runner.language = key
+        self._build_menu()
+        {
+            "language": self.show_language_page, "welcome": self.show_welcome,
+            "browser": self.show_browser_page, "extension": self.show_extension_page,
+            "vortex": lambda: self.show_vortex_page(repaint=True),
+            "main": lambda: self._show_main(repaint=True),
+        }[self.page]()
 
     def _apply_theme(self) -> None:
         dark = self.dark_mode.get()
@@ -533,6 +631,13 @@ class DesktopApp:
         style.configure(".", background=colors["background"], foreground=colors["foreground"])
         style.configure("TFrame", background=colors["background"])
         style.configure("TLabel", background=colors["background"], foreground=colors["foreground"])
+        style.configure("Brand.TLabel", font=("Segoe UI", 11, "bold"))
+        style.configure("Muted.TLabel", foreground=colors["muted"])
+        style.configure("Step.TLabel", foreground=colors["accent"], font=("Segoe UI", 10, "bold"))
+        style.configure("Primary.TButton", padding=(14, 7), background="#285ed2", foreground="#ffffff", bordercolor="#285ed2")
+        style.map("Primary.TButton",
+                  background=[("disabled", colors["surface"]), ("active", "#1849a7")],
+                  foreground=[("disabled", colors["muted"]), ("!disabled", "#ffffff")])
         style.configure(
             "TLabelframe",
             background=colors["background"],
@@ -626,9 +731,12 @@ class DesktopApp:
             child.destroy()
 
     def _heading(self, title: str, body: str | None = None) -> None:
-        ttk.Label(self.content, text=title, font=("Segoe UI", 19, "bold")).pack(anchor="w", pady=(0, 10))
+        step = {"language": 1, "welcome": 2, "browser": 3, "extension": 4, "vortex": 5}.get(self.page)
+        if step:
+            ttk.Label(self.content, text=f"{step:02d} / 05", style="Step.TLabel").pack(anchor="w", pady=(0, 5))
+        ttk.Label(self.content, text=title, font=("Segoe UI", 21, "bold")).pack(anchor="w", pady=(0, 9))
         if body:
-            ttk.Label(self.content, text=body, wraplength=690, justify="left").pack(anchor="w", pady=(0, 14))
+            ttk.Label(self.content, text=body, style="Muted.TLabel", wraplength=690, justify="left").pack(anchor="w", pady=(0, 12))
 
     def _footer(self, back: bool, next_command, next_text: str | None = None) -> ttk.Button:
         footer = ttk.Frame(self.content)
@@ -638,6 +746,7 @@ class DesktopApp:
         button = ttk.Button(
             footer,
             text=next_text or self.t("continue"),
+            style="Primary.TButton",
             command=next_command,
         )
         button.pack(side="right")
@@ -654,12 +763,18 @@ class DesktopApp:
             text=TEXT["en"]["english"],
             variable=self.language,
             value="en",
+            command=self.show_language_page,
         ).pack(anchor="w", pady=5)
         ttk.Radiobutton(
             choices,
             text=TEXT["ru"]["russian"],
             variable=self.language,
             value="ru",
+            command=self.show_language_page,
+        ).pack(anchor="w", pady=5)
+        ttk.Radiobutton(
+            choices, text=TEXT["zh"]["chinese"], variable=self.language,
+            value="zh", command=self.show_language_page,
         ).pack(anchor="w", pady=5)
         self._footer(False, self._continue_language, TEXT[self.language.get()]["continue"])
 
@@ -682,6 +797,7 @@ class DesktopApp:
         self.page = "welcome"
         self._clear()
         self._heading(self.t("welcome_title"), self.t("welcome_body"))
+        ttk.Label(self.content, text=self.t("risk_notice"), style="Muted.TLabel", wraplength=670, justify="left").pack(anchor="w", pady=6)
         self._footer(True, self._continue_after_welcome)
 
     def _continue_after_welcome(self) -> None:
@@ -729,6 +845,7 @@ class DesktopApp:
             return
         if self.extension_confirmed_browser != browser.key:
             self.extension_confirmed.set(False)
+            self.extension_manual.set(False)
         try:
             extension_folder, changed = install_extension_files(browser.key)
         except (OSError, ValueError, KeyError) as exc:
@@ -743,6 +860,7 @@ class DesktopApp:
         )
         if self.extension_update_required:
             self.extension_confirmed.set(False)
+            self.extension_manual.set(False)
             self.extension_confirmed_browser = None
         self.page = "extension"
         self._clear()
@@ -781,12 +899,13 @@ class DesktopApp:
         ttk.Button(actions, text=self.t("open_extensions"), command=lambda: self._open_extensions(browser)).pack(side="left")
         ttk.Button(actions, text=self.t("open_folder"), command=lambda: os.startfile(str(extension_folder))).pack(side="left", padx=8)
         ttk.Button(actions, text=self.t("copy_location"), command=lambda: self._copy_extension_location(shown_location)).pack(side="left")
+        ttk.Label(self.content, text=self.t("extension_manual_hint"), wraplength=680, justify="left").pack(anchor="w", pady=(1, 4))
         ttk.Checkbutton(
-            self.content,
-            text=self.t("extension_confirm"),
-            variable=self.extension_confirmed,
-            command=self._extension_confirmation_changed,
-        ).pack(anchor="w", pady=10)
+            self.content, text=self.t("extension_manual"), variable=self.extension_manual,
+            command=self._confirm_extension_in_browser,
+        ).pack(anchor="w", pady=3)
+        self.extension_status = tk.StringVar(value=self.t("extension_manual_ok") if self.extension_confirmed.get() else "")
+        ttk.Label(self.content, textvariable=self.extension_status, style="Muted.TLabel", wraplength=620).pack(anchor="w", pady=(0, 4))
         self.extension_continue_button = self._footer(
             True,
             self._continue_after_extension,
@@ -796,12 +915,12 @@ class DesktopApp:
             self.extensions_opened_for = browser.key
             self.root.after(300, lambda: self._open_extensions(browser))
 
-    def _extension_confirmation_changed(self) -> None:
+    def _confirm_extension_in_browser(self) -> None:
         browser = self.selected_browser()
-        if self.extension_confirmed.get() and browser:
-            self.extension_confirmed_browser = browser.key
-        else:
-            self.extension_confirmed_browser = None
+        confirmed = bool(browser and self.extension_manual.get())
+        self.extension_confirmed.set(confirmed)
+        self.extension_confirmed_browser = browser.key if confirmed else None
+        self.extension_status.set(self.t("extension_manual_ok") if confirmed else "")
         self._update_extension_continue_state()
 
     def _update_extension_continue_state(self) -> None:
@@ -827,7 +946,7 @@ class DesktopApp:
         self.extension_update_required = False
         self.show_vortex_page()
 
-    def show_vortex_page(self) -> None:
+    def show_vortex_page(self, repaint: bool = False) -> None:
         self.page = "vortex"
         self._clear()
         self._heading(self.t("vortex_title"), self.t("vortex_intro"))
@@ -846,9 +965,31 @@ class DesktopApp:
             state="disabled",
         )
         self.vortex_patch_button.pack(anchor="w", pady=(0, 12))
+        extra = ttk.Frame(self.content)
+        extra.pack(anchor="w", pady=(0, 12))
+        ttk.Button(extra, text=self.t("prompt_dry_run"), command=self._probe_open_prompt).pack(side="left", padx=8)
         self.start_button = self._footer(True, self._start_from_setup, self.t("start_automation"))
         self.start_button.configure(state="disabled")
-        self._check_vortex_accessibility()
+        if repaint:
+            if self.vortex_patch_pending:
+                self.vortex_state.set(self.t("vortex_patch_running"))
+                self.vortex_check_button.configure(state="disabled")
+            elif self.vortex_check_pending:
+                self.vortex_state.set(self.t("vortex_checking"))
+                self.vortex_check_button.configure(state="disabled")
+            else:
+                self._check_vortex_accessibility()
+        else:
+            self._check_vortex_accessibility()
+
+    def _probe_open_prompt(self) -> None:
+        if self.prompt_check_pending or self.page != "vortex":
+            return
+        self.prompt_check_pending = True
+        threading.Thread(
+            target=lambda: self.events.put(("prompt_scan", scan_vortex())),
+            name="vortex-prompt-dry-run", daemon=True,
+        ).start()
 
     def _check_vortex_accessibility(self) -> None:
         if self.vortex_check_pending:
@@ -858,6 +999,7 @@ class DesktopApp:
         if self.page == "vortex":
             self.vortex_state.set(self.t("vortex_checking"))
             self.vortex_check_button.configure(state="disabled")
+            self.start_button.configure(state="disabled")
         elif self.page == "main":
             self.status.set(self.t("vortex_checking"))
         threading.Thread(
@@ -868,10 +1010,7 @@ class DesktopApp:
 
     def _probe_vortex_accessibility(self) -> None:
         try:
-            state = vortex.accessibility_state()
-            if state == "unknown":
-                state = "ready" if vortex.ui_has_buttons() else "needs_restart"
-            result = state if state in {"ready", "not_running"} else "inaccessible"
+            result = vortex_readiness(vortex.accessibility_state(), vortex.ui_has_buttons)
             self.events.put(("vortex_check", result))
         except Exception as exc:
             logging.exception("Could not check Vortex.")
@@ -912,12 +1051,16 @@ class DesktopApp:
             self.events.put(("vortex_patch", "ready"))
 
     def _start_from_setup(self) -> None:
-        if not self.extension_confirmed.get():
+        browser = self.selected_browser()
+        if not browser or not self.extension_confirmed.get() or self.extension_confirmed_browser != browser.key:
             messagebox.showwarning(APP_NAME, self.t("setup_required"))
             return
-        if not self.vortex_ready:
-            self._check_vortex_accessibility()
+        if self.vortex_check_pending or self.vortex_patch_pending:
             return
+        self.start_after_vortex_check = True
+        self._check_vortex_accessibility()
+
+    def _start_after_setup_check(self) -> None:
         try:
             self._save_settings()
             self._start_runner()
@@ -936,48 +1079,117 @@ class DesktopApp:
         )
         self.events = queue.Queue()
         self.runner = DownloadRunner(config, self.events)
+        if self.download_tracker is None:
+            self.download_tracker = VortexLogTail(VORTEX_LOG_PATH)
         self.worker = threading.Thread(target=self.runner.run, name="download-runner", daemon=True)
         self.worker.start()
         self._show_main()
 
-    def _show_main(self) -> None:
+    def _show_main(self, repaint: bool = False) -> None:
+        counter = self.download_count_var.get() if repaint else "—"
+        last = self.last_mod_var.get() if repaint else "—"
+        retry_item = self.retry_item if repaint else ""
+        old_log = self.log_box.get("1.0", "end-1c") if repaint else ""
         self.page = "main"
         self._clear()
+        self.root.minsize(700, 450)
+        if not repaint:
+            self.root.geometry("760x650" if self.journal_open else "760x480")
         browser = self.selected_browser()
-        self._heading(self.t("main_title"))
-        details = ttk.LabelFrame(self.content, text=self.t("ready"), padding=10)
-        details.pack(fill="x")
-        ttk.Label(details, text=f"{self.t('browser')}: {browser.name if browser else '—'}").pack(anchor="w", pady=2)
-        ttk.Label(details, text=f"{self.t('vortex')}: {self.t('vortex_connected')}").pack(anchor="w", pady=2)
-        browser = self.selected_browser()
-        extension_path = extension_directory(browser.key) if browser else Path()
-        ttk.Label(details, text=f"{self.t('extension')}: {extension_path}").pack(anchor="w", pady=2)
-        self.download_count_var = tk.StringVar(value="0")
-        ttk.Label(
-            details,
-            textvariable=self.download_count_var,
-            font=("Segoe UI", 10, "bold"),
-        ).pack(anchor="w", pady=(8, 2))
-        ttk.Label(
-            details,
-            text=self.t("successful_actions_note"),
-            wraplength=660,
-        ).pack(anchor="w", pady=(0, 3))
-        ttk.Label(self.content, text=self.t("activity"), font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(14, 3))
-        ttk.Label(self.content, textvariable=self.status, wraplength=690).pack(anchor="w", pady=(0, 8))
+        badge = ttk.Frame(self.content)
+        badge.pack(fill="x", pady=(1, 10))
+        self.runner_status_var = tk.StringVar()
+        ttk.Label(badge, textvariable=self.runner_status_var, font=("Segoe UI", 22, "bold")).pack(anchor="w")
+        ttk.Label(badge, textvariable=self.status, style="Muted.TLabel", wraplength=690).pack(anchor="w", pady=(3, 0))
+
+        dashboard = ttk.LabelFrame(self.content, text=self.t("vortex"), padding=12)
+        dashboard.pack(fill="x", pady=(2, 8))
+        dashboard.columnconfigure(1, weight=1)
+        self.download_count_var = tk.StringVar(value=counter)
+        self.last_mod_var = tk.StringVar(value=last)
+        ttk.Label(dashboard, textvariable=self.download_count_var, font=("Segoe UI", 23, "bold")).grid(row=0, column=0, sticky="w")
+        ttk.Label(dashboard, text=self.t("confirmed_starts"), style="Muted.TLabel").grid(row=1, column=0, sticky="w")
+        ttk.Label(dashboard, textvariable=self.last_mod_var, font=("Segoe UI", 13, "bold"), wraplength=450).grid(row=0, column=1, sticky="w", padx=(25, 0))
+        ttk.Label(dashboard, text=self.t("last_mod_downloaded"), style="Muted.TLabel").grid(row=1, column=1, sticky="w", padx=(25, 0))
+        self.vortex_source_var = tk.StringVar(value=self.t("vortex_source"))
+        ttk.Label(dashboard, textvariable=self.vortex_source_var, style="Muted.TLabel", wraplength=630).grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.scan_health_var = tk.StringVar(value=self.t("scan_health_starting"))
-        ttk.Label(self.content, textvariable=self.scan_health_var, wraplength=690).pack(anchor="w")
+        meta = ttk.Frame(self.content)
+        meta.pack(fill="x", pady=(0, 5))
+        ttk.Label(meta, text=f"{self.t('browser')}: {browser.name if browser else '—'}", style="Muted.TLabel").pack(side="left")
+        ttk.Label(meta, textvariable=self.scan_health_var, style="Muted.TLabel", wraplength=420).pack(side="right")
+
         buttons = ttk.Frame(self.content)
-        buttons.pack(fill="x", pady=8)
-        self.pause_button = ttk.Button(buttons, text=self.t("pause"), command=self._toggle_pause)
+        buttons.pack(fill="x", pady=9)
+        self.pause_button = ttk.Button(buttons, text=self.t("resume" if self.paused else "pause"),
+                                      style="Primary.TButton", command=self._toggle_pause)
         self.pause_button.pack(side="left")
-        ttk.Button(buttons, text=self.t("restart"), command=self._restart_runner).pack(side="left", padx=8)
+        ttk.Button(buttons, text=self.t("restart"), command=self._restart_runner).pack(side="left", padx=6)
         ttk.Button(buttons, text=self.t("recheck"), command=self._quick_recheck).pack(side="left")
+        self.retry_item = retry_item
+        self.retry_button = ttk.Button(buttons, text=self.t("retry_prompt"), command=self._retry_vortex_prompt,
+                                      state="normal" if retry_item else "disabled")
+        self.retry_button.pack(side="left", padx=6)
         ttk.Button(buttons, text=self.t("exit"), command=self._on_close).pack(side="right")
-        ttk.Label(self.content, text=self.t("log")).pack(anchor="w")
-        self.log_box = tk.Text(self.content, height=13, wrap="word", state="disabled")
-        self.log_box.pack(fill="both", expand=True, pady=(4, 0))
+        self.journal_button = ttk.Button(self.content, command=self._toggle_journal)
+        self.journal_button.pack(anchor="w", pady=(1, 0))
+        self.log_panel = ttk.Frame(self.content)
+        self.log_box = tk.Text(self.log_panel, height=10, wrap="word", state="disabled", relief="flat", padx=8, pady=5)
+        scroll = ttk.Scrollbar(self.log_panel, orient="vertical", command=self.log_box.yview)
+        self.log_box.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.log_box.pack(side="left", fill="both", expand=True)
+        try:
+            import collections
+            with LOG_PATH.open(encoding="utf-8", errors="replace") as log:
+                recent = "".join(collections.deque(log, maxlen=40))
+        except OSError:
+            recent = ""
+        if old_log or recent:
+            self.log_box.configure(state="normal")
+            self.log_box.insert("end", old_log if repaint else recent)
+            self.log_box.see("end")
+            self.log_box.configure(state="disabled")
+        self._display_journal()
         self._apply_theme()
+        self._dashboard_tick(read=False)
+
+    def _display_journal(self) -> None:
+        self.journal_button.configure(text=self.t("journal_hide" if self.journal_open else "journal_show"))
+        if self.journal_open:
+            self.log_panel.pack(fill="both", expand=True, pady=(6, 0))
+        else:
+            self.log_panel.pack_forget()
+
+    def _toggle_journal(self) -> None:
+        self.journal_open = not self.journal_open
+        self._display_journal()
+        width = max(700, self.root.winfo_width())
+        self.root.geometry(f"{width}x{650 if self.journal_open else 480}")
+
+    def _dashboard_tick(self, read: bool = True) -> None:
+        if self.page != "main":
+            return
+        alive = bool(self.worker and self.worker.is_alive())
+        key = "running" if alive and not self.paused else "paused" if alive else "stopped"
+        self.runner_status_var.set(self.t(key))
+        watch = self.download_tracker
+        if watch is None:
+            return
+        now = time.monotonic()
+        if read and now >= self.next_download_poll:
+            self.next_download_poll = now + .6
+            watch.poll()
+        self.download_count_var.set(str(len(watch.summary.started)) if watch.available else "—")
+        self.last_mod_var.set(watch.summary.last_name or
+                              (self.t("vortex_name_pending") if watch.summary.last_id else "—"))
+        self.vortex_source_var.set(self.t("vortex_source" if watch.available else "vortex_source_missing"))
+
+    def _retry_vortex_prompt(self) -> None:
+        item = self.retry_item
+        if item and self.runner and messagebox.askyesno(APP_NAME, self.t("retry_confirm"), parent=self.root):
+            if not self.runner.request_retry(item):
+                self.status.set(self.t("retry_missing"))
 
     def _toggle_pause(self) -> None:
         if not self.runner or not self.worker or not self.worker.is_alive():
@@ -1055,7 +1267,11 @@ class DesktopApp:
                 kind, text = self.events.get_nowait()
             except queue.Empty:
                 break
-            if kind == "vortex_check":
+            if kind == "prompt_scan":
+                self.prompt_check_pending = False
+                if self.page == "vortex":
+                    messagebox.showinfo(APP_NAME, self.t(f"prompt_{text}"), parent=self.root)
+            elif kind == "vortex_check":
                 self.vortex_check_pending = False
                 self.vortex_ready = text == "ready"
                 if self.page == "vortex":
@@ -1080,11 +1296,16 @@ class DesktopApp:
                         "vortex_inaccessible"
                     )
                     self.status.set(self.t(status_key))
-                if self.restart_after_vortex_check:
+                if self.start_after_vortex_check:
+                    self.start_after_vortex_check = False
+                    if self.page == "vortex" and self.vortex_ready and self.extension_confirmed.get():
+                        self._start_after_setup_check()
+                elif self.restart_after_vortex_check:
                     self.restart_after_vortex_check = False
                     if self.vortex_ready:
                         self._start_runner()
             elif kind == "vortex_check_error":
+                self.start_after_vortex_check = False
                 self.vortex_check_pending = False
                 self.vortex_ready = False
                 error = f"{self.t('vortex_check_error')} {text}"
@@ -1098,12 +1319,8 @@ class DesktopApp:
                 self.restart_after_vortex_check = False
             elif kind == "vortex_patch":
                 self.vortex_patch_pending = False
-                self.vortex_ready = True
                 if self.page == "vortex":
-                    self.vortex_state.set(self.t("vortex_patch_success"))
-                    self.vortex_check_button.configure(state="normal")
-                    self.vortex_patch_button.configure(state="disabled")
-                    self.start_button.configure(state="normal")
+                    self._check_vortex_accessibility()
                 elif self.page == "main":
                     self.status.set(self.t("vortex_patch_success"))
             elif kind == "vortex_patch_error":
@@ -1122,11 +1339,6 @@ class DesktopApp:
                     self.start_button.configure(state="disabled")
                 elif self.page == "main":
                     self.status.set(error)
-            elif kind == "download_count":
-                if self.page == "main":
-                    self.download_count_var.set(
-                        f"{self.t('successful_actions')}: {text}"
-                    )
             elif kind == "health":
                 try:
                     scans, errors = (int(value) for value in text.split("|", 1))
@@ -1144,9 +1356,12 @@ class DesktopApp:
                     self.status.set(self.t("paused"))
                 else:
                     self.status.set(text)
+            elif self.page == "main" and kind == "retry_item":
+                self.retry_item = text
+                self.retry_button.configure(state="normal" if text else "disabled")
             elif self.page == "main" and kind == "log":
                 self.log_box.configure(state="normal")
-                self.log_box.insert("end", text + "\n")
+                self.log_box.insert("end", time.strftime("%H:%M:%S ") + text + "\n")
                 self.log_box.see("end")
                 self.log_box.configure(state="disabled")
         if (
@@ -1164,6 +1379,7 @@ class DesktopApp:
         if self.page == "main" and self.worker and not self.worker.is_alive():
             self.pause_button.configure(state="disabled")
             self.paused = False
+        self._dashboard_tick()
         self.root.after(150, self._drain_events)
 
     def _go_back(self) -> None:
@@ -1198,4 +1414,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--setup-smoke-test"]:
+        import test_setup_checks
+        test_setup_checks.smoke(sys.modules[__name__])
+    else:
+        main()

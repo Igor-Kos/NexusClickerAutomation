@@ -5,16 +5,13 @@
 const ext = globalThis.browser ?? globalThis.chrome;
 
 const NEXUS_PAGES = ["https://www.nexusmods.com/*/mods/*"];
-const RETRY_MS = 10000;
-const inFlightPages = new Set();
-const closingTabs = new Set();
 const claimedTabs = new Map();
-const pendingPages = new Set();
-const retryTimers = new Map();
-const retryUrls = new Map();
-let lastClaimedPageKey = "";
+const STORAGE_KEY = "downloadClaimsV2";
+const RETRY_KEY = "oneTabRetryV3";
+const REFRESH_KEY = "stalledRefreshV1";
+const MAX_CLAIMS = 20000;
+let claimChain = Promise.resolve();
 
-// Firefox shows a failed page load as about:neterror?...&u=<requested url>.
 function requestedUrl(url) {
   if (typeof url === "string" && url.startsWith("about:neterror")) {
     try {
@@ -33,60 +30,34 @@ function pageKey(url) {
         !/^\/[^/]+\/mods\/\d+\/?$/i.test(parsed.pathname)) {
       return null;
     }
-    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`.toLowerCase();
+    const file = parsed.searchParams.get("file_id");
+    const path = (parsed.origin + parsed.pathname.replace(/\/+$/, "")).toLowerCase();
+    return file && /^\d+$/.test(file) ? path + "?file_id=" + file : path;
   } catch {
     return null;
   }
 }
 
-async function readLastClaim() {
-  if (!ext.storage?.session) {
-    return lastClaimedPageKey;
-  }
-  const stored = await ext.storage.session.get("lastClaimedPageKey");
-  return stored.lastClaimedPageKey || "";
-}
-
-async function writeLastClaim(key) {
-  lastClaimedPageKey = key;
-  if (ext.storage?.session) {
-    await ext.storage.session.set({ lastClaimedPageKey: key });
-  }
-}
-
-// Reopen a mod page that loaded but was never clicked (slow load, network error).
-function scheduleRetry(tabId, url) {
-  if (retryUrls.get(tabId) === url && retryTimers.has(tabId)) {
-    return;
-  }
-  const previous = retryTimers.get(tabId);
-  if (previous) {
-    clearTimeout(previous);
-  }
-  const timer = setTimeout(async () => {
-    retryTimers.delete(tabId);
-    retryUrls.delete(tabId);
-    if (claimedTabs.has(tabId) || closingTabs.has(tabId)) {
-      return;
+// Reserve before replying: even a crash after a browser click must not retry it.
+// Session storage also survives the MV3 background worker being suspended.
+async function claimClick(tabId, key) {
+  if (!ext.storage?.session) return "claim-error";
+  const current = await ext.tabs.get(tabId);
+  if (pageKey(current.url) !== key) return "invalid";
+  const stored = await ext.storage.session.get([STORAGE_KEY, RETRY_KEY]);
+  const claims = stored[STORAGE_KEY] ?? [];
+  const retry = stored[RETRY_KEY];
+  if (!Array.isArray(claims) || claims.length >= MAX_CLAIMS) return "claim-error";
+  if (claims.includes(key)) {
+    if (retry?.tabId !== tabId || retry?.key !== key || retry.until < Date.now()) {
+      return claimedTabs.get(tabId) === key ? "same-tab" : "duplicate-page";
     }
-    try {
-      const current = await ext.tabs.get(tabId);
-      if (pageKey(current.url) !== pageKey(url)) {
-        return;
-      }
-      const replacement = await ext.tabs.create({ url, active: false });
-      if (!Number.isInteger(replacement.id)) {
-        throw new Error("The browser did not return an ID for the replacement tab.");
-      }
-      console.warn(`No click after ${RETRY_MS}ms; replaced tab ${tabId} with background tab ${replacement.id}.`);
-      await ext.tabs.remove(tabId);
-    } catch (error) {
-      console.error("Could not reopen the Nexus page:", error);
-      scheduleRetry(tabId, url);
-    }
-  }, RETRY_MS);
-  retryTimers.set(tabId, timer);
-  retryUrls.set(tabId, url);
+    await ext.storage.session.remove(RETRY_KEY);
+  } else {
+    await ext.storage.session.set({ [STORAGE_KEY]: [...claims, key] });
+  }
+  claimedTabs.set(tabId, key);
+  return "claimed";
 }
 
 async function hasNexusAccess() {
@@ -103,16 +74,12 @@ async function monitorExistingTabs() {
     if (!Number.isInteger(tab.id) || !pageKey(url)) {
       continue;
     }
-    if (url !== tab.url) {
-      await ext.tabs.update(tab.id, { url });
-      continue;
-    }
+    if (url !== tab.url) continue;  // leave failed pages for manual review
     try {
       await ext.scripting.executeScript({
         target: { tabId: tab.id, allFrames: true },
         files: ["content.js"]
       });
-      scheduleRetry(tab.id, url);
     } catch (error) {
       console.warn("Could not attach to an existing tab:", error);
     }
@@ -134,112 +101,92 @@ async function start() {
 }
 
 ext.runtime.onInstalled.addListener(() => {
-  start().catch((error) => console.error("Could not start Nexus Clicker:", error));
+  start().catch((error) => console.error("Could not start Vortex Queue Companion:", error));
 });
 
 ext.runtime.onStartup.addListener(() => {
-  start().catch((error) => console.error("Could not start Nexus Clicker:", error));
+  start().catch((error) => console.error("Could not start Vortex Queue Companion:", error));
 });
 
 ext.permissions?.onAdded?.addListener(() => {
   monitorExistingTabs().catch((error) => console.error("Could not scan existing tabs:", error));
 });
 
-ext.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  const url = requestedUrl(changeInfo.url || tab.url);
-  const key = pageKey(url);
-  if (!key) {
-    return;
-  }
-  const oldKey = claimedTabs.get(tabId);
-  if (oldKey && oldKey !== key) {
-    claimedTabs.delete(tabId);
-    inFlightPages.delete(oldKey);
-  }
-  scheduleRetry(tabId, url);
-});
-
 ext.tabs.onRemoved.addListener((tabId) => {
-  const timer = retryTimers.get(tabId);
-  if (timer) {
-    clearTimeout(timer);
-    retryTimers.delete(tabId);
-  }
-  retryUrls.delete(tabId);
-  const key = claimedTabs.get(tabId);
-  if (key) {
-    inFlightPages.delete(key);
-    claimedTabs.delete(tabId);
-  }
-  closingTabs.delete(tabId);
+  claimedTabs.delete(tabId);
 });
 
-function closeTab(tabId, delay) {
-  if (closingTabs.has(tabId)) {
-    return;
+async function refreshStalledPage(tabId, key, senderUrl) {
+  // A file-specific tab is required. Never reload login or ordinary mod pages.
+  if (!key?.includes("?file_id=") || requestedUrl(senderUrl) !== senderUrl ||
+      !ext.storage?.session || !(await hasNexusAccess())) return "not-ready";
+  const current = await ext.tabs.get(tabId);
+  if (current.url !== senderUrl || current.pendingUrl && current.pendingUrl !== senderUrl ||
+      pageKey(current.url) !== key || current.status === "loading") return "page-changed";
+  const stored = await ext.storage.session.get([STORAGE_KEY, REFRESH_KEY]);
+  const claims = stored[STORAGE_KEY] ?? [];
+  const refreshed = stored[REFRESH_KEY] ?? [];
+  if (!Array.isArray(claims) || !Array.isArray(refreshed) || refreshed.length >= MAX_CLAIMS) return "not-ready";
+  if (claims.includes(key)) return "already-claimed";
+  if (refreshed.includes(key)) return "already-refreshed";
+  // Serialize with click claims, and record the reload before attempting it.
+  await ext.storage.session.set({ [REFRESH_KEY]: [...refreshed, key] });
+  const latest = await ext.tabs.get(tabId);
+  if (latest.url !== senderUrl || latest.pendingUrl && latest.pendingUrl !== senderUrl ||
+      latest.status === "loading") return "page-changed";
+  await ext.tabs.reload(tabId);
+  return "refreshed";
+}
+
+async function allowOneRetry(tabId) {
+  if (!Number.isInteger(tabId) || !ext.storage?.session) return "not-ready";
+  if (!(await hasNexusAccess())) return "not-ready";
+  const current = await ext.tabs.get(tabId);
+  const key = pageKey(current.url);
+  if (!key) return "not-mod-page";
+  const stored = await ext.storage.session.get(STORAGE_KEY);
+  if (!Array.isArray(stored[STORAGE_KEY]) || !stored[STORAGE_KEY].includes(key)) return "not-attempted";
+  await ext.storage.session.set({ [RETRY_KEY]: { tabId, key, until: Date.now() + 120000 } });
+  try {
+    await ext.tabs.reload(tabId);
+  } catch (error) {
+    await ext.storage.session.remove(RETRY_KEY);
+    throw error;
   }
-  closingTabs.add(tabId);
-  setTimeout(() => {
-    Promise.resolve(ext.tabs.remove(tabId)).catch((error) => console.warn("Tab already closed:", error));
-  }, delay);
+  return "retry-armed";
 }
 
 ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const tabId = sender.tab?.id;
   const key = pageKey(sender.tab?.url);
 
+  if (message?.type === "refresh-stalled-page" && sender.frameId === 0 &&
+      Number.isInteger(tabId) && sender.url === sender.tab?.url && key) {
+    const pending = claimChain.then(() => refreshStalledPage(tabId, key, sender.url));
+    claimChain = pending.catch(() => {});
+    pending.then((result) => sendResponse({ result })).catch(() => sendResponse({ result: "not-ready" }));
+    return true;
+  }
+
   if (message?.type === "claim-click") {
     if (!Number.isInteger(tabId) || !key) {
       sendResponse({ result: "invalid" });
       return false;
     }
-    if (claimedTabs.has(tabId)) {
-      sendResponse({ result: "same-tab" });
-      return false;
-    }
-    if (inFlightPages.has(key) || pendingPages.has(key)) {
-      sendResponse({ result: "duplicate-page" });
-      return false;
-    }
-
-    pendingPages.add(key);
-    readLastClaim().then((lastKey) => {
-      if (lastKey === key) {
-        sendResponse({ result: "duplicate-page" });
-        return;
-      }
-      inFlightPages.add(key);
-      claimedTabs.set(tabId, key);
-      return writeLastClaim(key).then(() => {
-        const timer = retryTimers.get(tabId);
-        if (timer) {
-          clearTimeout(timer);
-          retryTimers.delete(tabId);
-        }
-        retryUrls.delete(tabId);
-        sendResponse({ result: "claimed" });
-      });
-    }).catch((error) => {
+    const pending = claimChain.then(() => claimClick(tabId, key));
+    claimChain = pending.catch(() => {});
+    pending.then((result) => sendResponse({ result })).catch((error) => {
       console.error("Could not save the click claim:", error);
       sendResponse({ result: "claim-error" });
-    }).finally(() => {
-      pendingPages.delete(key);
     });
     return true;
   }
 
-  if (message?.type === "close-duplicate") {
-    if (Number.isInteger(tabId) && key) {
-      closeTab(tabId, 100);
-    }
-    return false;
-  }
-
-  if (message?.type === "slow-download-clicked") {
-    if (Number.isInteger(tabId) && claimedTabs.has(tabId)) {
-      closeTab(tabId, 500);
-    }
-    return false;
+  if (message?.type === "allow-one-retry" && sender.url === ext.runtime.getURL("setup.html")) {
+    const pending = claimChain.then(() => allowOneRetry(message.tabId));
+    claimChain = pending.catch(() => {});
+    pending.then((result) => sendResponse({ result })).catch(() => sendResponse({ result: "not-ready" }));
+    return true;
   }
   return false;
 });

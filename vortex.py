@@ -221,8 +221,12 @@ def ui_has_buttons() -> bool:
     desktop = Desktop(backend="uia")
     for handle in visible_windows():
         try:
-            if desktop.window(handle=handle).wrapper_object().descendants(control_type="Button"):
-                return True
+            for button in desktop.window(handle=handle).wrapper_object().descendants(control_type="Button"):
+                try:
+                    if button.is_visible() and button.is_enabled() and button.iface_invoke is not None:
+                        return True
+                except Exception:
+                    continue
         except Exception:
             continue
     return False
@@ -359,7 +363,7 @@ def launch(executable: Path) -> None:
 
 def start_with_accessibility(timeout: float = START_TIMEOUT) -> None:
     """Make sure Vortex runs with the accessibility flag: close it if needed, then start it."""
-    if accessibility_state() == "ready":
+    if accessibility_state() == "ready" and ui_has_buttons():
         return
     executable = find_executable()
     if is_running() and not close_gracefully():

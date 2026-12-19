@@ -7,7 +7,9 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from queue import Queue
+from queue import Empty, Full, Queue
+
+from localization_zh import runner_zh
 
 logger = logging.getLogger("nexus-clicker")
 
@@ -23,6 +25,60 @@ class RunnerConfig:
 def normalize_file_identity(identity: str) -> str:
     title = re.sub(r"\s*\|\s*\d+\s*/\s*\d+\s*$", "", identity)
     return " ".join(title.split()).casefold()
+
+
+def dialog_identity(labels: list[str]) -> str | None:
+    """Recognize the original Vortex layout without claiming placeholder text."""
+    names = [name.strip() for name in labels if name.strip()]
+    keys = [" ".join(n.casefold().replace("…", "...").split()) for n in names]
+    if any(key.strip(". ") in {"loading", "loading mod", "please wait", "fetching mod information"} for key in keys):
+        return None
+    ignored = {
+        "download mod", "free", "download one by one", "premium",
+        "get all your mods fast", "by", "download manually", "download faster",
+        "upgrade to premium",
+    }
+    has_position = any(re.fullmatch(r"\d+\s*/\s*\d+", name) for name in names)
+    if "download mod" not in keys and not has_position:
+        return None
+    candidates = [
+        name for name, key in zip(names, keys)
+        if key.strip(". ") not in ignored and not re.fullmatch(r"\d+\s*/\s*\d+", name)
+    ]
+    if not candidates:
+        return None
+    # When a real queue position identifies the dialog, preserve v1's title
+    # ordering (the following text can include author/metadata). For a layout
+    # without the queue marker keep the conservative single-title rule.
+    distinct = list(dict.fromkeys(normalize_file_identity(n) for n in candidates))
+    return candidates[0] if has_position or len(distinct) == 1 else None
+
+
+class StableDownload:
+    """Require two adjacent observations and reserve at most once per title/run."""
+    def __init__(self, last: str = ""):
+        self.observed = ""
+        self.streak = 0
+        self.reserved = {normalize_file_identity(last)} if last else set()
+        self.blocked = ""
+
+    def observe(self, candidate: str | None) -> str:
+        current = normalize_file_identity(candidate) if candidate else ""
+        self.streak = self.streak + 1 if current and current == self.observed else int(bool(current))
+        self.observed = current
+        ready = current if self.streak >= 2 else ""
+        self.blocked = ready if ready in self.reserved else ""
+        return ready if not self.blocked else ""
+
+    def reserve(self, key: str) -> None:
+        self.reserved.add(key)
+
+    def retry(self, key: str) -> str:
+        if key and self.blocked == key and self.observed == key:
+            self.blocked = ""
+            # Keep the reservation. Permit this attempt only, not future polls.
+            return key
+        return ""
 
 
 def read_previous_item(path: Path) -> str:
@@ -92,6 +148,7 @@ def find_download_button():
     # Walk up a few levels so small layout changes in Vortex don't break it.
     labels: list[str] = []
     container = button
+    fallback = None
     for _ in range(4):
         container = container.parent() if container else None
         if container is None:
@@ -101,23 +158,15 @@ def find_download_button():
             for control in container.descendants(control_type="Text")
             if control.element_info.name and control.element_info.name.strip()
         ]
+        identity = dialog_identity(labels)
         if any(re.fullmatch(r"\d+\s*/\s*\d+", label) for label in labels):
-            break
-    position = next((s for s in labels if re.fullmatch(r"\d+\s*/\s*\d+", s)), None)
-    title = next(
-        (
-            s for s in labels
-            if s.casefold() != "download mod"
-            and not re.fullmatch(r"\d+\s*/\s*\d+", s)
-            and s.casefold() not in {"free", "premium", "by"}
-        ),
-        None,
-    )
-    if title and position:
-        return button, f"{title}|{position.replace(' ', '')}"
-    if labels:
-        return button, " | ".join(labels)[:300]
-    return None
+            return (button, identity) if identity and button.is_enabled() and button.is_visible() else None
+        if any(label.casefold() == "download mod" for label in labels):
+            if any(label.replace("…", "...").casefold().strip(". ") in {"loading", "please wait"} for label in labels):
+                return None
+            if identity and fallback is None:
+                fallback = identity
+    return (button, fallback) if fallback and button.is_enabled() and button.is_visible() else None
 
 
 def acquire_single_instance():
@@ -132,7 +181,7 @@ def acquire_single_instance():
         raise ctypes.WinError(ctypes.get_last_error())
     if ctypes.get_last_error() == 183:
         kernel32.CloseHandle(handle)
-        raise RuntimeError("Nexus Clicker is already running.")
+        raise RuntimeError("Vortex Queue Companion is already running.")
     return kernel32, handle
 
 
@@ -143,7 +192,9 @@ class DownloadRunner:
         self.stop_event = threading.Event()
         self.pause_event = threading.Event()
         self.pause_event.set()
-        self.language = config.language if config.language in {"en", "ru"} else "en"
+        self.retry_items: Queue[str] = Queue(maxsize=1)
+        self.waiting_retry = ""
+        self.language = config.language if config.language in {"en", "ru", "zh"} else "en"
 
     def stop(self) -> None:
         self.stop_event.set()
@@ -155,13 +206,22 @@ class DownloadRunner:
     def resume(self) -> None:
         self.pause_event.set()
 
+    def request_retry(self, identity: str) -> bool:
+        if not identity or identity != self.waiting_retry or self.stop_event.is_set():
+            return False
+        try:
+            self.retry_items.put_nowait(identity)
+        except Full:
+            return False
+        return True
+
     def _emit(self, kind: str, message: str) -> None:
         self.events.put((kind, message))
         if kind == "log":
             logger.info(message)
 
     def _text(self, english: str, russian: str) -> str:
-        return russian if self.language == "ru" else english
+        return russian if self.language == "ru" else runner_zh(english) if self.language == "zh" else english
 
     def run(self) -> None:
         mutex = None
@@ -182,8 +242,11 @@ class DownloadRunner:
                 )
             self._emit("download_count", str(successful_actions))
             scan_count = 0
+            gate = StableDownload(read_previous_item(self.config.last_item_path))
             scan_error_count = 0
             last_health_emit = time.monotonic()
+            last_reason = ""
+            announced_retry = ""
             self._emit("health", "0|0")
             self._emit(
                 "status",
@@ -201,12 +264,15 @@ class DownloadRunner:
             )
             while not self.stop_event.is_set():
                 if not self.pause_event.wait(0.1):
+                    gate.observe(None)
+                    self.waiting_retry = ""
                     continue
                 scan_started = time.perf_counter()
                 scan_count += 1
                 try:
                     item = find_download_button()
                 except Exception:
+                    gate.observe(None)
                     scan_error_count += 1
                     logger.exception("Vortex scan failed; will retry.")
                     self._emit(
@@ -232,23 +298,51 @@ class DownloadRunner:
                         f"{scan_count}|{scan_error_count}",
                     )
                     last_health_emit = now
-                if item is None:
+                identity = gate.observe(item[1] if item else None)
+                self.waiting_retry = gate.blocked
+                if announced_retry != gate.blocked:
+                    announced_retry = gate.blocked
+                    self._emit("retry_item", announced_retry)
+                try:
+                    retry = self.retry_items.get_nowait()
+                except Empty:
+                    retry = ""
+                if retry:
+                    identity = gate.retry(retry) or identity
+                    if identity == retry:
+                        self._emit("log", self._text(
+                            "One retry requested for the current Vortex prompt.",
+                            "Разрешено одно повторное нажатие для текущего окна Vortex.",
+                        ))
+                if not item or not identity:
+                    reason = ("already requested" if gate.blocked else
+                              "checking dialog title" if item else "waiting for a readable download dialog")
+                    if reason != last_reason:
+                        if reason == "already requested":
+                            self._emit("log", self._text(
+                                "Already requested; no confirmation from Vortex. Check the browser or use Retry Vortex prompt.",
+                                "Запрос уже отправлен. Проверьте браузер или повторите запрос вручную.",
+                            ))
+                        elif not item:
+                            self._emit("log", self._text(
+                                "Waiting for a loaded Vortex download dialog with a readable title.",
+                                "Ожидаем окно загрузки Vortex с названием мода.",
+                            ))
+                        last_reason = reason
                     self.stop_event.wait(self.config.poll_interval)
                     continue
+                last_reason = ""
+                self.waiting_retry = ""
+                announced_retry = ""
+                self._emit("retry_item", "")
 
                 button, raw_identity = item
-                identity = normalize_file_identity(raw_identity)
-                if not identity or identity == normalize_file_identity(
-                    read_previous_item(self.config.last_item_path)
-                ):
-                    self.stop_event.wait(self.config.poll_interval)
-                    continue
 
                 self._emit(
                     "status",
                     self._text(f"Clicking: {raw_identity}", f"Нажимаем: {raw_identity}"),
                 )
-                if not self.pause_event.is_set():
+                if not self.pause_event.is_set() or self.stop_event.is_set():
                     self._emit(
                         "status",
                         self._text(
@@ -259,15 +353,16 @@ class DownloadRunner:
                     self.stop_event.wait(0.1)
                     continue
                 reserve_previous_item(self.config.last_item_path, identity)
+                gate.reserve(identity)
                 try:
                     button.invoke()
                 except Exception:
-                    logger.exception("Could not invoke Download manually; retrying with the reserved item guard.")
+                    logger.exception("Vortex did not confirm the click; not retrying this item.")
                     self._emit(
                         "status",
                         self._text(
-                            "Click failed, checking Vortex again",
-                            "Не удалось нажать, проверяем Vortex снова",
+                            "Vortex did not confirm the click. Check that mod manually; it will not be retried.",
+                            "Vortex не подтвердил нажатие. Проверьте этот мод вручную; повторного нажатия не будет.",
                         ),
                     )
                     self.stop_event.wait(0.5)
@@ -277,7 +372,7 @@ class DownloadRunner:
                 self._emit(
                     "log",
                     self._text(
-                        f"Clicked \"Download manually\": {identity} ({elapsed:.0f} ms)",
+                        f"Clicked \"Download manually\": {identity} ({elapsed:.0f} ms). Browser request only; download not verified.",
                         f"Нажато «Download manually»: {identity} ({elapsed:.0f} мс)",
                     ),
                 )

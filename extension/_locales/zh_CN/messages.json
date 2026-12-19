@@ -1,0 +1,80 @@
+{
+  "description": {
+    "message": "自动点击通过 Vortex 打开的 Nexus Mods 合集下载页面中的 Slow download。"
+  },
+  "popupTitle": {
+    "message": "Vortex Queue Companion 设置"
+  },
+  "accessTitle": {
+    "message": "允许访问 Nexus Mods"
+  },
+  "accessInfo": {
+    "message": "请启用扩展并允许访问网站，否则扩展无法点击 Slow download。"
+  },
+  "allow": {
+    "message": "允许访问网站"
+  },
+  "done": {
+    "message": "已允许访问 Nexus Mods。"
+  },
+  "retryTitle": {
+    "message": "重试卡住的请求"
+  },
+  "retryInfo": {
+    "message": "重试前请登录并检查 Vortex 的下载列表。此复选框不会授予网站访问权限。"
+  },
+  "confirm": {
+    "message": "我已确认：此文件未在下载。"
+  },
+  "retryTab": {
+    "message": "在此标签页重试一次"
+  },
+  "accessError": {
+    "message": "无法检查网站访问权限。"
+  },
+  "retryArmed": {
+    "message": "已允许在此标签页重试一次。"
+  },
+  "notAttempted": {
+    "message": "此标签页尚未发送过点击请求。"
+  },
+  "notModPage": {
+    "message": "请先打开 Nexus Mods 下载标签页。"
+  },
+  "retryManual": {
+    "message": "请检查 Vortex 后再手动重试。"
+  },
+  "retryError": {
+    "message": "无法启用重试。"
+  },
+  "noButton": {
+    "message": "没有下载按钮；如有提示，请登录"
+  },
+  "multiple": {
+    "message": "发现多个下载按钮"
+  },
+  "wait": {
+    "message": "等待倒计时结束"
+  },
+  "claimFailed": {
+    "message": "无法保留点击请求"
+  },
+  "sameTab": {
+    "message": "此标签页已处理"
+  },
+  "duplicate": {
+    "message": "重复页面，未点击"
+  },
+  "unverified": {
+    "message": "未通过验证，请手动检查"
+  },
+  "pageChanged": {
+    "message": "页面已变化，请手动检查"
+  },
+  "sent": {
+    "message": "浏览器已点击，请检查 Vortex"
+  },
+  "unknown": {
+    "message": "结果未知；请检查 Vortex 后再重试"
+  }
+}
