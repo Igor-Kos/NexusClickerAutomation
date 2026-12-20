@@ -4,7 +4,7 @@
 
 An unofficial Windows helper that automates the manual download clicks for Nexus Mods collections in Vortex. Formerly Nexus Clicker. It does not unlock Premium features or install mods on its own.
 
-**[Download 1.1.8 for Windows x64](https://github.com/Igor-Kos/NexusClickerAutomation/releases/download/v1.1.7/VortexQueueCompanion-1.1.8-Windows-x64.zip)** · [Release notes](https://github.com/Igor-Kos/NexusClickerAutomation/releases/tag/v1.1.7)
+**[Download 1.1.8 for Windows x64](https://github.com/Igor-Kos/NexusClickerAutomation/releases/download/v1.1.8/VortexQueueCompanion-1.1.8-Windows-x64.zip)** · [Release notes](https://github.com/Igor-Kos/NexusClickerAutomation/releases/tag/v1.1.8)
 
 > **Use at your own risk.** Automated site interaction may violate the [Nexus Mods Terms of Service](https://help.nexusmods.com/article/18-terms-of-service) and could put your account at risk. Nexus Mods does not endorse this project.
 
