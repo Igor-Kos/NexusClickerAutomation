@@ -11,6 +11,76 @@ const RETRY_KEY = "oneTabRetryV3";
 const REFRESH_KEY = "stalledRefreshV1";
 const MAX_CLAIMS = 20000;
 let claimChain = Promise.resolve();
+const HANDOFF_PREFIX = "handoffV1:";
+const HANDOFF_TTL = 120000;
+
+function fileIdentity(key) {
+  const match = /^https:\/\/www\.nexusmods\.com\/([a-z0-9_-]+)\/mods\/(\d+)\?file_id=(\d+)$/.exec(key || "");
+  return match ? match.slice(1).join("/") : null;
+}
+
+async function handoffStatus(identity) {
+  if (!identity || typeof fetch !== "function") return null;
+  try {
+    const response = await fetch("http://127.0.0.1:47683/v1/handoff?file=" + encodeURIComponent(identity), {
+      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(1000)
+    });
+    if (!response.ok) return null;
+    const value = await response.json();
+    if (value.protocol !== "vqc-handoff-v1" || typeof value.epoch !== "string" ||
+        !Number.isSafeInteger(value.cursor) || !Number.isSafeInteger(value.received)) return null;
+    return value;
+  } catch {
+    return null;  // Desktop unavailable: download normally but leave the tab open.
+  }
+}
+
+async function prepareHandoff(tabId, key, url) {
+  const slot = HANDOFF_PREFIX + tabId;
+  await ext.storage.session.remove(slot);
+  const identity = fileIdentity(key);
+  if (!identity || requestedUrl(url) !== url) return;
+  const baseline = await handoffStatus(identity);
+  if (baseline) {
+    await ext.storage.session.set({ [slot]: {
+      key, url, identity, epoch: baseline.epoch,
+      cursor: Math.max(baseline.cursor, baseline.received),
+      expires: Date.now() + HANDOFF_TTL, armed: false
+    } });
+  }
+}
+
+async function checkHandoff(tabId, key, arm = false) {
+  if (!ext.storage?.session || !fileIdentity(key)) return "not-ready";
+  const slot = HANDOFF_PREFIX + tabId;
+  const stored = await ext.storage.session.get(slot);
+  const ticket = stored[slot];
+  if (!ticket || ticket.key !== key) return "not-pending";
+  if (ticket.expires < Date.now()) {
+    await ext.storage.session.remove(slot);
+    return "expired";
+  }
+  const current = await ext.tabs.get(tabId);
+  if (current.url !== ticket.url || (current.pendingUrl && current.pendingUrl !== ticket.url) ||
+      current.pinned || current.status === "loading") return "page-changed";
+  if (arm) {
+    await ext.storage.session.set({ [slot]: { ...ticket, armed: true } });
+    return "armed";
+  }
+  if (!ticket.armed) return "not-pending";
+  const status = await handoffStatus(ticket.identity);
+  if (!status || status.epoch !== ticket.epoch || status.received <= ticket.cursor) return "waiting";
+  // A fresh link receipt followed by a matching Vortex queue event is required. Recheck the tab after the fetch.
+  const latest = await ext.tabs.get(tabId);
+  if (latest.url !== ticket.url || (latest.pendingUrl && latest.pendingUrl !== ticket.url) ||
+      latest.pinned || latest.status === "loading") return "page-changed";
+  await ext.storage.session.remove(slot);
+  const finalTab = await ext.tabs.get(tabId);
+  if (finalTab.url !== ticket.url || (finalTab.pendingUrl && finalTab.pendingUrl !== ticket.url) ||
+      finalTab.pinned || finalTab.status === "loading") return "page-changed";
+  await ext.tabs.remove(tabId);
+  return "closed";
+}
 
 function requestedUrl(url) {
   if (typeof url === "string" && url.startsWith("about:neterror")) {
@@ -57,6 +127,11 @@ async function claimClick(tabId, key) {
     await ext.storage.session.set({ [STORAGE_KEY]: [...claims, key] });
   }
   claimedTabs.set(tabId, key);
+  try {
+    await prepareHandoff(tabId, key, current.url);
+  } catch (error) {
+    console.warn("Could not prepare tab confirmation:", error);
+  }
   return "claimed";
 }
 
@@ -114,6 +189,7 @@ ext.permissions?.onAdded?.addListener(() => {
 
 ext.tabs.onRemoved.addListener((tabId) => {
   claimedTabs.delete(tabId);
+  ext.storage?.session?.remove(HANDOFF_PREFIX + tabId).catch(() => {});
 });
 
 async function refreshStalledPage(tabId, key, senderUrl) {
@@ -159,6 +235,15 @@ async function allowOneRetry(tabId) {
 ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const tabId = sender.tab?.id;
   const key = pageKey(sender.tab?.url);
+
+  if ((message?.type === "download-click-dispatched" || message?.type === "check-handoff") &&
+      Number.isInteger(tabId) && key &&
+      (message.type !== "check-handoff" || (sender.frameId === 0 && sender.url === sender.tab?.url))) {
+    const pending = claimChain.then(() => checkHandoff(tabId, key, message.type === "download-click-dispatched"));
+    claimChain = pending.catch(() => {});
+    pending.then((result) => sendResponse({ result })).catch(() => sendResponse({ result: "not-ready" }));
+    return true;
+  }
 
   if (message?.type === "refresh-stalled-page" && sender.frameId === 0 &&
       Number.isInteger(tabId) && sender.url === sender.tab?.url && key) {

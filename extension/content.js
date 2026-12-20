@@ -144,6 +144,7 @@
     report("sent", "browser click sent - check Vortex");
     try {
       target.click();
+      ext.runtime.sendMessage({ type: "download-click-dispatched" }).catch(() => {});
     } catch (error) {
       console.error("Download click outcome unknown:", error);
       report("unknown", "outcome unknown - check Vortex before trying again");
@@ -164,6 +165,17 @@
     check();
   });
   observe(document);
+  // Keep the top-level watcher alive even if the click occurred inside an iframe
+  // which Nexus subsequently removes. The background validates the exact tab.
+  if (window === window.top && /[?&]file_id=\d+(?:&|$)/.test(window.location?.search || "")) {
+    let checking = false;
+    setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try { await ext.runtime.sendMessage({ type: "check-handoff" }); }
+      catch {} finally { checking = false; }
+    }, 1000);
+  }
   const poll = setInterval(check, 250);
   check();
 })();

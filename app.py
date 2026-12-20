@@ -21,6 +21,7 @@ import vortex
 from setup_checks import VERSION, vortex_readiness
 from localization_zh import TEXT_ZH
 from download_tracker import VortexLogTail
+from handoff_bridge import HandoffBridge
 from prompt_check import scan_vortex
 from runner import DownloadRunner, RunnerConfig
 
@@ -1408,9 +1409,17 @@ def main() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    root = tk.Tk()
-    DesktopApp(root)
-    root.mainloop()
+    bridge = HandoffBridge(VORTEX_LOG_PATH)
+    try:
+        bridge.start()
+    except OSError:
+        logging.warning("Tab auto-close unavailable: local handoff bridge could not start.")
+    try:
+        root = tk.Tk()
+        DesktopApp(root)
+        root.mainloop()
+    finally:
+        bridge.close()
 
 
 if __name__ == "__main__":

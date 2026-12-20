@@ -1,4 +1,4 @@
-# Vortex Queue Companion 1.1.7 · Windows
+# Vortex Queue Companion 1.1.8 · Windows
 [English](README.md) · [Русский](README.ru.md)
 
 Vortex Queue Companion（原 Nexus Clicker）帮助在官方 Vortex 和浏览器中自动点击 Nexus Mods 合集的手动下载按钮。它不会自行安装模组，也不会解锁 Premium 功能。
@@ -12,6 +12,7 @@ Vortex Queue Companion（原 Nexus Clicker）帮助在官方 Vortex 和浏览器
 6. 先从合集测试**一个文件**，确认下载出现在 Vortex 的下载列表后，再让合集继续运行。
 
 ## 下载卡住时
+- 仅当 Vortex 确认对应文件已加入下载队列后，浏览器标签页才会自动关闭。桌面程序和新扩展必须同时运行；未确认时保留标签页。扩展通过 127.0.0.1:47683 进行本地只读查询，不传输下载链接或凭据。
 - 如果已加载的文件页面连续 10 秒没有出现下载按钮，且尚未发出自动点击，扩展可能在后台刷新**同一个标签页一次**。倒计时中或点击发出后不会自动重试。
 - 先登录并检查 Vortex 下载列表。如果文件未开始下载，可以在扩展中重试已发送过请求的标签页，或在原提示仍打开时使用 Clicker 的 Vortex 提示重试。不要对同一请求同时使用两种方式。
 - “已确认开始”统计本次监控中 Vortex 报告的下载开始次数，不是完成次数。“上次下载的模组”只在 Vortex 报告已完成的模组名称后显示。日志可以折叠。

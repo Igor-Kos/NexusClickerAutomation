@@ -17,6 +17,10 @@ An unofficial Windows helper that automates the manual download clicks for Nexus
 
 The EXE is unsigned. The extension is loaded manually, and Firefox requires it to be reloaded after a browser restart. No patched Vortex, Windhawk, or build tools are required.
 
+## Version 1.1.8 — automatic tab closing
+
+The new desktop app and browser extension close a download tab only after Vortex queues that exact file. The extension checks a read-only local endpoint at `127.0.0.1:47683`; no signed download URLs or credentials are transmitted. If the matching confirmation is unavailable, the tab remains open. Update both the EXE and extension together.
+
 ## If a download stalls
 
 A loaded mod page with no download button can refresh the same tab once after 10 seconds, but only before a click is reserved. Before manually retrying, check the download list in Vortex.

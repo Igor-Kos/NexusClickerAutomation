@@ -1,7 +1,7 @@
 """Small, side-effect-free setup decisions."""
 from __future__ import annotations
 
-VERSION = "1.1.7"
+VERSION = "1.1.8"
 
 
 def vortex_readiness(process_state: str, has_usable_button) -> str:
